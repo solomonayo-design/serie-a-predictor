@@ -4,7 +4,7 @@ import pandas as pd
 import requests
 from datetime import datetime, timedelta
 
-st.set_page_config(page_title="Serie A Predictor", page_icon="⚽", layout="centered")
+st.set_page_config(page_title="Football Predictor", page_icon="⚽", layout="centered")
 
 st.markdown("""
 <style>
@@ -19,26 +19,27 @@ h1 { text-align:center; }
 .bar { display:flex; height:14px; border-radius:20px; overflow:hidden; margin-top:12px; background:#333; }
 .homebar { background:#00c853; } .drawbar { background:#8a94a6; } .awaybar { background:#ff3d57; }
 .labels { display:flex; justify-content:space-between; color:#c7cedb; font-size:13px; margin-top:6px; }
+.badge { display:inline-block; width:24px; height:24px; line-height:24px; text-align:center; border-radius:50%; font-size:12px; font-weight:bold; margin:2px; color:white; }
+.W { background:#00c853; } .D { background:#8a94a6; } .L { background:#ff3d57; }
 div.stButton > button { width:100%; height:55px; font-size:19px; font-weight:bold; border-radius:14px; background:#00c853; color:white; border:none; }
 .bigscore { font-size:54px; font-weight:bold; text-align:center; }
 .center { text-align:center; color:#c7cedb; }
 </style>
 """, unsafe_allow_html=True)
 
-st.title("⚽ Serie A Predictor")
-st.markdown('<div class="subtitle">Automatic live table, fixtures and predictions</div>', unsafe_allow_html=True)
+st.title("⚽ Football Predictor")
+st.markdown('<div class="subtitle">Serie A • Premier League • La Liga<br>Automatic live data</div>', unsafe_allow_html=True)
 
 HEADERS = {"User-Agent": "curl/8.0"}
+LEAGUES = {"🇮🇹 Serie A": "ita.1", "🏴 Premier League": "eng.1", "🇪🇸 La Liga": "esp.1"}
 
 COLOURS = {
-    "Inter": "#0068a8", "Napoli": "#12a0d7", "Juventus": "#ffffff",
-    "Milan": "#fb090b", "Atalanta": "#1e71b8", "Roma": "#8e1f2f",
-    "Lazio": "#87d8f7", "Bologna": "#a21c26", "Fiorentina": "#582c83",
-    "Torino": "#881f1f", "Udinese": "#000000", "Genoa": "#c8102e",
-    "Como": "#0057a8", "Cagliari": "#002b5c", "Parma": "#ffd200",
-    "Verona": "#002d62", "Lecce": "#ffed00", "Empoli": "#0057a8",
-    "Venezia": "#f26522", "Monza": "#e30613", "Pisa": "#0057a8",
-    "Sassuolo": "#00a651", "Cremonese": "#a21c26",
+ "Inter":"#0068a8","Napoli":"#12a0d7","Juventus":"#ffffff","Milan":"#fb090b","Atalanta":"#1e71b8",
+ "Roma":"#8e1f2f","Lazio":"#87d8f7","Bologna":"#a21c26","Fiorentina":"#582c83","Torino":"#881f1f",
+ "Arsenal":"#ef0107","Manchester City":"#6cabdd","Liverpool":"#c8102e","Chelsea":"#034694",
+ "Manchester United":"#da291c","Tottenham":"#ffffff","Newcastle":"#000000","Aston Villa":"#670e36",
+ "Barcelona":"#a50044","Real Madrid":"#ffffff","Atlético":"#cb3524","Atletico":"#cb3524",
+ "Sevilla":"#f43333","Valencia":"#f5a300","Villarreal":"#ffe667","Real Betis":"#00954c",
 }
 
 def colour(name):
@@ -48,12 +49,11 @@ def colour(name):
     return "#00c853"
 
 @st.cache_data(ttl=3600)
-def load_table():
-    url = "https://site.api.espn.com/apis/v2/sports/soccer/ita.1/standings"
+def load_table(code):
+    url = f"https://site.api.espn.com/apis/v2/sports/soccer/{code}/standings"
     data = requests.get(url, headers=HEADERS, timeout=15).json()
     entries = data["children"][0]["standings"]["entries"]
-    teams = {}
-    rows = []
+    teams, rows = {}, []
     for i, e in enumerate(entries, 1):
         name = e["team"]["displayName"]
         stats = {}
@@ -66,47 +66,63 @@ def load_table():
         pts = stats.get("points", 0)
         gf = stats.get("pointsFor", 0)
         ga = stats.get("pointsAgainst", 0)
-        wins = int(stats.get("wins", 0))
-        draws = int(stats.get("ties", 0))
-        losses = int(stats.get("losses", 0))
         ppg = pts / played if played else 1
-        rating = 75 + (ppg * 7) + ((gf - ga) / max(played, 1) * 2)
-        attack = gf / played if played else 1.2
-        defence = ga / played if played else 1.2
-        teams[name] = {"rating": rating, "attack": attack, "defence": defence, "pts": int(pts)}
+        teams[name] = {
+            "rating": 75 + (ppg * 7) + ((gf - ga) / max(played, 1) * 2),
+            "attack": gf / played if played else 1.2,
+            "defence": ga / played if played else 1.2,
+        }
         zone = "🟢 UCL" if i <= 4 else "🟠 Europe" if i <= 6 else "🔴 Relegation" if i >= 18 else ""
-        rows.append({"Pos": i, "Team": name, "P": int(played), "W": wins, "D": draws,
-                     "L": losses, "GF": int(gf), "GA": int(ga), "Pts": int(pts), "Zone": zone})
+        rows.append({"Pos": i, "Team": name, "P": int(played), "W": int(stats.get("wins", 0)),
+                     "D": int(stats.get("ties", 0)), "L": int(stats.get("losses", 0)),
+                     "GF": int(gf), "GA": int(ga), "Pts": int(pts), "Zone": zone})
     return teams, rows
 
 @st.cache_data(ttl=3600)
-def load_fixtures():
-    fixtures = []
-    for d in range(0, 14):
-        date = (datetime.now() + timedelta(days=d)).strftime("%Y%m%d")
-        url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/ita.1/scoreboard?dates={date}"
-        try:
-            data = requests.get(url, headers=HEADERS, timeout=15).json()
-        except:
-            continue
-        for event in data.get("events", []):
-            comp = event["competitions"][0]["competitors"]
-            home = [c for c in comp if c["homeAway"] == "home"][0]["team"]["displayName"]
-            away = [c for c in comp if c["homeAway"] == "away"][0]["team"]["displayName"]
-            when = event["date"][:10]
-            if (home, away, when) not in fixtures:
-                fixtures.append((home, away, when))
-        if len(fixtures) >= 10:
-            break
-    return fixtures[:10]
+def load_matches(code, start_days, end_days):
+    start = (datetime.now() + timedelta(days=start_days)).strftime("%Y%m%d")
+    end = (datetime.now() + timedelta(days=end_days)).strftime("%Y%m%d")
+    url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{code}/scoreboard?dates={start}-{end}&limit=200"
+    data = requests.get(url, headers=HEADERS, timeout=15).json()
+    matches = []
+    for event in data.get("events", []):
+        comp = event["competitions"][0]["competitors"]
+        home_c = [c for c in comp if c["homeAway"] == "home"][0]
+        away_c = [c for c in comp if c["homeAway"] == "away"][0]
+        matches.append({
+            "home": home_c["team"]["displayName"],
+            "away": away_c["team"]["displayName"],
+            "date": event["date"][:10],
+            "completed": event["status"]["type"].get("completed", False),
+            "home_score": int(home_c.get("score", 0) or 0),
+            "away_score": int(away_c.get("score", 0) or 0),
+        })
+    return matches
+
+league_name = st.selectbox("🏆 Select League", list(LEAGUES.keys()))
+code = LEAGUES[league_name]
 
 try:
-    teams, table_rows = load_table()
-    fixtures = load_fixtures()
-    st.success("✅ Live data loaded automatically")
+    teams, table_rows = load_table(code)
+    upcoming = [m for m in load_matches(code, 0, 14) if not m["completed"]][:10]
+    past = [m for m in load_matches(code, -60, -1) if m["completed"]]
+    st.success(f"✅ {league_name} live data loaded automatically")
 except Exception as e:
     st.exception(e)
     st.stop()
+
+forms = {name: [] for name in teams}
+for m in past:
+    if m["home"] in forms and m["away"] in forms:
+        if m["home_score"] > m["away_score"]:
+            forms[m["home"]].append("W"); forms[m["away"]].append("L")
+        elif m["home_score"] < m["away_score"]:
+            forms[m["home"]].append("L"); forms[m["away"]].append("W")
+        else:
+            forms[m["home"]].append("D"); forms[m["away"]].append("D")
+forms = {name: "".join(v[-5:]) for name, v in forms.items()}
+for row in table_rows:
+    row["Form"] = forms.get(row["Team"], "")
 
 def poisson(lam, k):
     return (lam ** k * math.exp(-lam)) / math.factorial(k)
@@ -131,17 +147,21 @@ def predict(home, away):
     scores.sort(key=lambda z: z[1], reverse=True)
     return hxg, axg, hw, dr, aw, btts, over, scores[:5]
 
-def match_card(home, away, when=""):
+def badges(form):
+    return "".join([f'<span class="badge {x}">{x}</span>' for x in form])
+
+def match_card(home, away, when="", show_score=True):
     if home not in teams or away not in teams:
         return
     _, _, hw, dr, aw, _, over, top = predict(home, away)
+    score_html = f'<div class="score">{top[0][0]}</div>' if show_score else '<div class="score">VS</div>'
     st.markdown(f"""
     <div class="card">
       <div class="center">{when}</div>
       <div class="teams">
-        <div><span class="dot" style="background:{colour(home)}"></span>{home}</div>
-        <div class="score">{top[0][0]}</div>
-        <div>{away}<span class="dot" style="background:{colour(away)};margin-left:7px"></span></div>
+        <div><span class="dot" style="background:{colour(home)}"></span>{home}<br>{badges(forms.get(home, ""))}</div>
+        {score_html}
+        <div style="text-align:right">{away}<span class="dot" style="background:{colour(away)};margin-left:7px"></span><br>{badges(forms.get(away, ""))}</div>
       </div>
       <div class="bar">
         <div class="homebar" style="width:{hw*100}%"></div>
@@ -155,9 +175,10 @@ def match_card(home, away, when=""):
 tab1, tab2, tab3 = st.tabs(["📅 Fixtures", "🔮 Predict Match", "🏆 League Table"])
 
 with tab1:
-    if fixtures:
-        for home, away, when in fixtures:
-            match_card(home, away, when)
+    st.subheader(league_name + " Fixtures")
+    if upcoming:
+        for m in upcoming:
+            match_card(m["home"], m["away"], m["date"], show_score=False)
     else:
         st.info("No upcoming fixture found for next 14 days.")
 
@@ -184,5 +205,6 @@ with tab2:
             c2.metric("Expected Goals", f"{hxg:.2f} - {axg:.2f}")
 
 with tab3:
+    st.subheader(league_name + " Table")
     st.dataframe(pd.DataFrame(table_rows), use_container_width=True, hide_index=True)
     st.caption("🟢 Champions League  🟠 Europe  🔴 Relegation")
