@@ -2,7 +2,7 @@ import streamlit as st
 import math
 import pandas as pd
 
-st.set_page_config(page_title="Serie A Predictor", page_icon="⚽", layout="centered")
+st.set_page_config(page_title="Serie A Predictor by Solomon Ayo", page_icon="⚽", layout="centered")
 
 st.markdown("""
 <style>
@@ -26,9 +26,8 @@ div.stButton > button { width:100%; height:55px; font-size:19px; font-weight:bol
 """, unsafe_allow_html=True)
 
 st.title("⚽ Serie A Predictor")
-st.markdown('<div class="subtitle">Dark mode predictions, fixtures, form and table</div>', unsafe_allow_html=True)
+st.markdown('<div class="subtitle">Dark mode predictions, fixtures, form and table<br><b style="color:#00c853;">Built by Solomon Ayo</b></div>', unsafe_allow_html=True)
 
-# team: rating, colour, form, points
 teams = {
  "Inter": (92,"#0068a8","WWWDW",41), "Napoli": (90,"#12a0d7","WDWWW",38),
  "Juventus": (88,"#ffffff","DDWDW",36), "AC Milan": (87,"#fb090b","WLWDW",34),
@@ -124,3 +123,6 @@ with tab3:
         rows.append({"Pos":i,"Team":name,"Form":data[2],"Pts":data[3],"Zone":zone})
     st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
     st.caption("🟢 Champions League  🟠 Europe  🔴 Relegation")
+
+st.markdown("---")
+st.markdown('<div class="center">⚽ Serie A Predictor<br>Created by <b>Solomon Ayo</b> using Python & Streamlit</div>', unsafe_allow_html=True)
