@@ -275,7 +275,7 @@ with tab3:
         candidates.sort(key=lambda x: x["_p"], reverse=True)
         selected = candidates[:picks_count]
         if not selected:
-            st.warning("No tip reach that confidence. Reduce am small.")
+            st.warning("No tip meets that confidence level. Try lowering it.")
         else:
             if len(selected) < picks_count:
                 st.warning(f"Na only {len(selected)} games reach {min_conf}% confidence.")
