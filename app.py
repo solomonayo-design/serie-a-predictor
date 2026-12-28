@@ -278,8 +278,8 @@ with tab3:
             st.warning("No tip meets that confidence level. Try lowering it.")
         else:
             if len(selected) < picks_count:
-                st.warning(f" only {len(selected)} game reach {min_conf}% confidence.")
-            total_p = 
+                st.warning(f" only {len(selected)} game meet {min_conf}% confidence.")
+            total_p = 1
             total_odds = 1
             for s in selected:
                 total_p *= s["_p"]
