@@ -82,7 +82,7 @@ try:
     fixtures = load_fixtures()
     st.success("✅ Live data loaded automatically")
 except Exception as e:
-    st.error("Live data no load, check internet and refresh.")
+    st.exception(e)
     st.stop()
 
 def poisson(lam, k):
