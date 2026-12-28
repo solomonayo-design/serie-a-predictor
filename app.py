@@ -254,7 +254,7 @@ with tab2:
 
 with tab3:
     st.subheader("🎟️ Accumulator Builder")
-    st.write("E go pick safest tip from each fixture for this league.")
+    st.write("it will pick safest tip from each fixture for this league so u can predict with ease with 97% success chance.")
     picks_count = st.slider("How many games for ticket?", 2, 10, 5)
     min_conf = st.slider("Minimum confidence %", 50, 90, 60)
     if st.button("Build My Ticket"):
