@@ -182,6 +182,13 @@ def predict(home, away):
     scores.sort(key=lambda z: z[1], reverse=True)
     return hxg, axg, hw, dr, aw, btts, over, scores[:5]
 
+def best_tip(home, away):
+    _, _, hw, dr, aw, btts, over, top5 = predict(home, away)
+    tips = [(f"{home} Win", hw), ("Draw", dr), (f"{away} Win", aw),
+            ("Over 1.5 Goals", over[1.5]), ("Over 2.5 Goals", over[2.5]),
+            ("Under 3.5 Goals", 1 - over[3.5]), ("BTTS Yes", btts), ("BTTS No", 1 - btts)]
+    return max(tips, key=lambda x: x[1]), top5[0][0]
+
 def badges(form):
     return "".join([f'<span class="badge {x}">{x}</span>' for x in form])
 
@@ -211,7 +218,7 @@ def match_card(home, away, when="", show_score=True):
     </div>
     """, unsafe_allow_html=True)
 
-tab1, tab2, tab3 = st.tabs(["📅 Fixtures", "🔮 Predict Match", "🏆 League Table"])
+tab1, tab2, tab3, tab4 = st.tabs(["📅 Fixtures", "🔮 Predict", "🎟️ Acca Builder", "🏆 Table"])
 
 with tab1:
     st.subheader(league_name + " Fixtures")
@@ -231,10 +238,7 @@ with tab2:
         else:
             hxg, axg, hw, dr, aw, btts, over, top5 = predict(home, away)
             match_card(home, away)
-            tips = [(f"{home} Win", hw), ("Draw", dr), (f"{away} Win", aw),
-                    ("Over 1.5 Goals", over[1.5]), ("Over 2.5 Goals", over[2.5]),
-                    ("Under 3.5 Goals", 1 - over[3.5]), ("BTTS Yes", btts), ("BTTS No", 1 - btts)]
-            best = max(tips, key=lambda x: x[1])
+            best, _ = best_tip(home, away)
             st.markdown(f'<div class="card"><div class="center">⭐ Best Tip</div><div class="tip">{best[0]} ({best[1]*100:.1f}%)</div></div>', unsafe_allow_html=True)
             st.markdown(f'<div class="card"><div class="center">Most Likely Score</div><div class="bigscore">{top5[0][0]}</div></div>', unsafe_allow_html=True)
             confidence = max(hw, dr, aw)
@@ -249,6 +253,48 @@ with tab2:
             c2.metric("Expected Goals", f"{hxg:.2f} - {axg:.2f}")
 
 with tab3:
+    st.subheader("🎟️ Accumulator Builder")
+    st.write("E go pick safest tip from each fixture for this league.")
+    picks_count = st.slider("How many games for ticket?", 2, 10, 5)
+    min_conf = st.slider("Minimum confidence %", 50, 90, 60)
+    if st.button("Build My Ticket"):
+        candidates = []
+        for m in upcoming:
+            if m["home"] in teams and m["away"] in teams:
+                best, score = best_tip(m["home"], m["away"])
+                if best[1] * 100 >= min_conf:
+                    candidates.append({
+                        "Match": f'{m["home"]} vs {m["away"]}',
+                        "Date": m["date"],
+                        "Tip": best[0],
+                        "Score": score,
+                        "Confidence %": round(best[1] * 100, 1),
+                        "Odds": round(1 / best[1], 2),
+                        "_p": best[1],
+                    })
+        candidates.sort(key=lambda x: x["_p"], reverse=True)
+        selected = candidates[:picks_count]
+        if not selected:
+            st.warning("No tip reach that confidence. Reduce am small.")
+        else:
+            if len(selected) < picks_count:
+                st.warning(f"Na only {len(selected)} games reach {min_conf}% confidence.")
+            total_p = 1
+            total_odds = 1
+            for s in selected:
+                total_p *= s["_p"]
+                total_odds *= 1 / s["_p"]
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Games", len(selected))
+            c2.metric("Total Odds", f"{total_odds:.2f}")
+            c3.metric("Ticket Chance", f"{total_p*100:.1f}%")
+            stake = st.number_input("If you stake ₦", min_value=100, value=1000, step=100)
+            st.success(f"₦{stake:,.0f} fit return ₦{stake*total_odds:,.0f}")
+            show = [{k: v for k, v in s.items() if k != "_p"} for s in selected]
+            st.dataframe(pd.DataFrame(show), use_container_width=True, hide_index=True)
+            st.caption("⚠️ Prediction no be guarantee. Play responsibly.")
+
+with tab4:
     st.subheader(league_name + " Table")
     st.dataframe(pd.DataFrame(table_rows), use_container_width=True, hide_index=True)
     st.caption("🟢 Champions League / Round of 16  🟠 Europe / Playoff  🔴 Relegation / Out")
