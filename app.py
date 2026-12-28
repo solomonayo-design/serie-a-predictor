@@ -31,10 +31,10 @@ div.stButton > button { width:100%; height:55px; font-size:19px; font-weight:bol
 """, unsafe_allow_html=True)
 
 st.title("⚽ Football Predictor")
-st.markdown('<div class="subtitle">Serie A • Premier League • La Liga<br>Automatic live data<br><b style="color:#00c853;">Built by Solomon Ayo</b></div>', unsafe_allow_html=True)
+st.markdown('<div class="subtitle">Premier League • La Liga • Serie A • Bundesliga • Ligue 1 • Champions League<br>Automatic live data<br><b style="color:#00c853;">Built by Solomon Ayo</b></div>', unsafe_allow_html=True)
 
 HEADERS = {"User-Agent": "curl/8.0"}
-LEAGUES = {"🇮🇹 Serie A": "ita.1", "🏴 Premier League": "eng.1", "🇪🇸 La Liga": "esp.1"}
+LEAGUES = {"🏴 Premier League": "eng.1", "🇪🇸 La Liga": "esp.1", "🇮🇹 Serie A": "ita.1", "🇩🇪 Bundesliga": "ger.1", "🇫🇷 Ligue 1": "fra.1", "⭐ Champions League": "uefa.champions"}
 
 def wat_time(date_text):
     try:
@@ -47,10 +47,14 @@ def wat_time(date_text):
 def load_table(code):
     url = f"https://site.api.espn.com/apis/v2/sports/soccer/{code}/standings"
     data = requests.get(url, headers=HEADERS, timeout=15).json()
-    entries = data["children"][0]["standings"]["entries"]
+    entries = []
+    for child in data.get("children", []):
+        entries += child.get("standings", {}).get("entries", [])
     teams, rows = {}, []
     for i, e in enumerate(entries, 1):
         name = e["team"]["displayName"]
+        if name in teams:
+            continue
         logos = e["team"].get("logos", [])
         logo = logos[0].get("href", "") if logos else ""
         stats = {}
@@ -70,11 +74,19 @@ def load_table(code):
             "attack": gf / played if played else 1.2,
             "defence": ga / played if played else 1.2,
         }
-        zone = "🟢 UCL" if i <= 4 else "🟠 Europe" if i <= 6 else "🔴 Relegation" if i >= 18 else ""
+        if code == "uefa.champions":
+            zone = "🟢 Round of 16" if i <= 8 else "🟠 Playoff" if i <= 24 else "🔴 Out"
+        elif len(entries) == 18:
+            zone = "🟢 UCL" if i <= 4 else "🟠 Europe" if i <= 6 else "🔴 Relegation" if i >= 16 else ""
+        else:
+            zone = "🟢 UCL" if i <= 4 else "🟠 Europe" if i <= 6 else "🔴 Relegation" if i >= 18 else ""
         rows.append({"Pos": i, "Team": name, "P": int(played), "W": int(stats.get("wins", 0)),
                      "D": int(stats.get("ties", 0)), "L": int(stats.get("losses", 0)),
                      "GF": int(gf), "GA": int(ga), "GD": int(gf - ga),
                      "Pts": int(pts), "Zone": zone})
+    rows.sort(key=lambda r: (-r["Pts"], -r["GD"], -r["GF"]))
+    for i, row in enumerate(rows, 1):
+        row["Pos"] = i
     return teams, rows
 
 @st.cache_data(ttl=3600)
@@ -102,7 +114,7 @@ def load_day(code, date):
 @st.cache_data(ttl=3600)
 def load_upcoming(code):
     matches = []
-    for d in range(0, 21):
+    for d in range(0, 60):
         date = (datetime.now() + timedelta(days=d)).strftime("%Y%m%d")
         for m in load_day(code, date):
             if not m["completed"]:
@@ -114,7 +126,7 @@ def load_upcoming(code):
 @st.cache_data(ttl=3600)
 def load_past(code):
     matches = []
-    for d in range(45, 0, -1):
+    for d in range(60, 0, -1):
         date = (datetime.now() - timedelta(days=d)).strftime("%Y%m%d")
         for m in load_day(code, date):
             if m["completed"]:
@@ -239,7 +251,7 @@ with tab2:
 with tab3:
     st.subheader(league_name + " Table")
     st.dataframe(pd.DataFrame(table_rows), use_container_width=True, hide_index=True)
-    st.caption("🟢 Champions League  🟠 Europe  🔴 Relegation")
+    st.caption("🟢 Champions League / Round of 16  🟠 Europe / Playoff  🔴 Relegation / Out")
 
 st.markdown("---")
 st.markdown('<div class="center">⚽ Football Predictor<br>Created by <b>Solomon Ayo</b> using Python & Streamlit</div>', unsafe_allow_html=True)
