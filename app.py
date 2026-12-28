@@ -4,7 +4,7 @@ import pandas as pd
 import requests
 from datetime import datetime, timedelta, timezone
 
-st.set_page_config(page_title="Football Predictor", page_icon="⚽", layout="centered")
+st.set_page_config(page_title="Football Predictor by Solomon Ayo", page_icon="⚽", layout="centered")
 
 st.markdown("""
 <style>
@@ -31,7 +31,7 @@ div.stButton > button { width:100%; height:55px; font-size:19px; font-weight:bol
 """, unsafe_allow_html=True)
 
 st.title("⚽ Football Predictor")
-st.markdown('<div class="subtitle">Serie A • Premier League • La Liga<br>Automatic live data</div>', unsafe_allow_html=True)
+st.markdown('<div class="subtitle">Serie A • Premier League • La Liga<br>Automatic live data<br><b style="color:#00c853;">Built by Solomon Ayo</b></div>', unsafe_allow_html=True)
 
 HEADERS = {"User-Agent": "curl/8.0"}
 LEAGUES = {"🇮🇹 Serie A": "ita.1", "🏴 Premier League": "eng.1", "🇪🇸 La Liga": "esp.1"}
@@ -242,4 +242,4 @@ with tab3:
     st.caption("🟢 Champions League  🟠 Europe  🔴 Relegation")
 
 st.markdown("---")
-st.markdown('<div class="center">⚽ Football Predictor<br>Built with Python & Streamlit</div>', unsafe_allow_html=True)
+st.markdown('<div class="center">⚽ Football Predictor<br>Created by <b>Solomon Ayo</b> using Python & Streamlit</div>', unsafe_allow_html=True)
