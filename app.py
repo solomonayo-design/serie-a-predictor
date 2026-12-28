@@ -14,6 +14,7 @@ h1 { text-align:center; }
 .subtitle { text-align:center; color:#9aa4b2; margin-bottom:20px; }
 .card { background:#151c2c; border:1px solid #26314a; border-radius:16px; padding:16px; margin:12px 0; }
 .teams { display:flex; justify-content:space-between; align-items:center; font-size:18px; font-weight:bold; }
+.dot { display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:7px; border:1px solid white; }
 .score { background:#00c853; color:white; padding:6px 14px; border-radius:20px; font-size:20px; }
 .bar { display:flex; height:14px; border-radius:20px; overflow:hidden; margin-top:12px; background:#333; }
 .homebar { background:#00c853; } .drawbar { background:#8a94a6; } .awaybar { background:#ff3d57; }
@@ -29,6 +30,23 @@ st.markdown('<div class="subtitle">Automatic live table, fixtures and prediction
 
 HEADERS = {"User-Agent": "curl/8.0"}
 
+COLOURS = {
+    "Inter": "#0068a8", "Napoli": "#12a0d7", "Juventus": "#ffffff",
+    "Milan": "#fb090b", "Atalanta": "#1e71b8", "Roma": "#8e1f2f",
+    "Lazio": "#87d8f7", "Bologna": "#a21c26", "Fiorentina": "#582c83",
+    "Torino": "#881f1f", "Udinese": "#000000", "Genoa": "#c8102e",
+    "Como": "#0057a8", "Cagliari": "#002b5c", "Parma": "#ffd200",
+    "Verona": "#002d62", "Lecce": "#ffed00", "Empoli": "#0057a8",
+    "Venezia": "#f26522", "Monza": "#e30613", "Pisa": "#0057a8",
+    "Sassuolo": "#00a651", "Cremonese": "#a21c26",
+}
+
+def colour(name):
+    for key, value in COLOURS.items():
+        if key.lower() in name.lower():
+            return value
+    return "#00c853"
+
 @st.cache_data(ttl=3600)
 def load_table():
     url = "https://site.api.espn.com/apis/v2/sports/soccer/ita.1/standings"
@@ -38,7 +56,12 @@ def load_table():
     rows = []
     for i, e in enumerate(entries, 1):
         name = e["team"]["displayName"]
-        stats = {s["name"]: s["value"] for s in e["stats"]}
+        stats = {}
+        for s in e["stats"]:
+            try:
+                stats[s["name"]] = float(s.get("value", s.get("displayValue", 0)))
+            except:
+                stats[s["name"]] = 0
         played = stats.get("gamesPlayed", 0)
         pts = stats.get("points", 0)
         gf = stats.get("pointsFor", 0)
@@ -115,7 +138,11 @@ def match_card(home, away, when=""):
     st.markdown(f"""
     <div class="card">
       <div class="center">{when}</div>
-      <div class="teams"><div>{home}</div><div class="score">{top[0][0]}</div><div>{away}</div></div>
+      <div class="teams">
+        <div><span class="dot" style="background:{colour(home)}"></span>{home}</div>
+        <div class="score">{top[0][0]}</div>
+        <div>{away}<span class="dot" style="background:{colour(away)};margin-left:7px"></span></div>
+      </div>
       <div class="bar">
         <div class="homebar" style="width:{hw*100}%"></div>
         <div class="drawbar" style="width:{dr*100}%"></div>
