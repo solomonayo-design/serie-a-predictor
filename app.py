@@ -289,10 +289,10 @@ with tab3:
             c2.metric("Total Odds", f"{total_odds:.2f}")
             c3.metric("Ticket Chance", f"{total_p*100:.1f}%")
             stake = st.number_input("If you stake ₦", min_value=100, value=1000, step=100)
-            st.success(f"₦{stake:,.0f} fit return ₦{stake*total_odds:,.0f}")
+            st.success(f"₦{stake:,.0f} can win you ₦{stake*total_odds:,.0f}")
             show = [{k: v for k, v in s.items() if k != "_p"} for s in selected]
             st.dataframe(pd.DataFrame(show), use_container_width=True, hide_index=True)
-            st.caption("⚠️ Prediction no be guarantee. Play responsibly.")
+            st.caption("⚠️ Prediction is not  guaranteed. Play responsibly notice by ayo@.")
 
 with tab4:
     st.subheader(league_name + " Table")
