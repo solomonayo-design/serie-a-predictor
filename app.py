@@ -2,7 +2,7 @@ import streamlit as st
 import math
 import pandas as pd
 import requests
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 st.set_page_config(page_title="Football Predictor", page_icon="⚽", layout="centered")
 
@@ -13,9 +13,11 @@ h1,h2,h3,p,label,div { color: #ffffff; }
 h1 { text-align:center; }
 .subtitle { text-align:center; color:#9aa4b2; margin-bottom:20px; }
 .card { background:#151c2c; border:1px solid #26314a; border-radius:16px; padding:16px; margin:12px 0; }
-.teams { display:flex; justify-content:space-between; align-items:center; font-size:18px; font-weight:bold; }
-.dot { display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:7px; border:1px solid white; }
-.score { background:#00c853; color:white; padding:6px 14px; border-radius:20px; font-size:20px; }
+.teams { display:flex; justify-content:space-between; align-items:center; font-size:17px; font-weight:bold; gap:8px; }
+.team { flex:1; }
+.right { text-align:right; }
+.logo { width:34px; height:34px; object-fit:contain; vertical-align:middle; }
+.score { background:#00c853; color:white; padding:6px 14px; border-radius:20px; font-size:20px; white-space:nowrap; }
 .bar { display:flex; height:14px; border-radius:20px; overflow:hidden; margin-top:12px; background:#333; }
 .homebar { background:#00c853; } .drawbar { background:#8a94a6; } .awaybar { background:#ff3d57; }
 .labels { display:flex; justify-content:space-between; color:#c7cedb; font-size:13px; margin-top:6px; }
@@ -24,6 +26,7 @@ h1 { text-align:center; }
 div.stButton > button { width:100%; height:55px; font-size:19px; font-weight:bold; border-radius:14px; background:#00c853; color:white; border:none; }
 .bigscore { font-size:54px; font-weight:bold; text-align:center; }
 .center { text-align:center; color:#c7cedb; }
+.tip { text-align:center; font-size:20px; font-weight:bold; color:#00c853; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -33,20 +36,12 @@ st.markdown('<div class="subtitle">Serie A • Premier League • La Liga<br>Aut
 HEADERS = {"User-Agent": "curl/8.0"}
 LEAGUES = {"🇮🇹 Serie A": "ita.1", "🏴 Premier League": "eng.1", "🇪🇸 La Liga": "esp.1"}
 
-COLOURS = {
- "Inter":"#0068a8","Napoli":"#12a0d7","Juventus":"#ffffff","Milan":"#fb090b","Atalanta":"#1e71b8",
- "Roma":"#8e1f2f","Lazio":"#87d8f7","Bologna":"#a21c26","Fiorentina":"#582c83","Torino":"#881f1f",
- "Arsenal":"#ef0107","Manchester City":"#6cabdd","Liverpool":"#c8102e","Chelsea":"#034694",
- "Manchester United":"#da291c","Tottenham":"#ffffff","Newcastle":"#000000","Aston Villa":"#670e36",
- "Barcelona":"#a50044","Real Madrid":"#ffffff","Atlético":"#cb3524","Atletico":"#cb3524",
- "Sevilla":"#f43333","Valencia":"#f5a300","Villarreal":"#ffe667","Real Betis":"#00954c",
-}
-
-def colour(name):
-    for key, value in COLOURS.items():
-        if key.lower() in name.lower():
-            return value
-    return "#00c853"
+def wat_time(date_text):
+    try:
+        dt = datetime.strptime(date_text, "%Y-%m-%dT%H:%MZ").replace(tzinfo=timezone.utc)
+        return (dt + timedelta(hours=1)).strftime("%a %d %b - %I:%M %p WAT")
+    except:
+        return date_text[:10]
 
 @st.cache_data(ttl=3600)
 def load_table(code):
@@ -56,6 +51,8 @@ def load_table(code):
     teams, rows = {}, []
     for i, e in enumerate(entries, 1):
         name = e["team"]["displayName"]
+        logos = e["team"].get("logos", [])
+        logo = logos[0].get("href", "") if logos else ""
         stats = {}
         for s in e["stats"]:
             try:
@@ -68,6 +65,7 @@ def load_table(code):
         ga = stats.get("pointsAgainst", 0)
         ppg = pts / played if played else 1
         teams[name] = {
+            "logo": logo,
             "rating": 75 + (ppg * 7) + ((gf - ga) / max(played, 1) * 2),
             "attack": gf / played if played else 1.2,
             "defence": ga / played if played else 1.2,
@@ -75,15 +73,17 @@ def load_table(code):
         zone = "🟢 UCL" if i <= 4 else "🟠 Europe" if i <= 6 else "🔴 Relegation" if i >= 18 else ""
         rows.append({"Pos": i, "Team": name, "P": int(played), "W": int(stats.get("wins", 0)),
                      "D": int(stats.get("ties", 0)), "L": int(stats.get("losses", 0)),
-                     "GF": int(gf), "GA": int(ga), "Pts": int(pts), "Zone": zone})
+                     "GF": int(gf), "GA": int(ga), "GD": int(gf - ga),
+                     "Pts": int(pts), "Zone": zone})
     return teams, rows
 
 @st.cache_data(ttl=3600)
-def load_matches(code, start_days, end_days):
-    start = (datetime.now() + timedelta(days=start_days)).strftime("%Y%m%d")
-    end = (datetime.now() + timedelta(days=end_days)).strftime("%Y%m%d")
-    url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{code}/scoreboard?dates={start}-{end}&limit=200"
-    data = requests.get(url, headers=HEADERS, timeout=15).json()
+def load_day(code, date):
+    url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{code}/scoreboard?dates={date}"
+    try:
+        data = requests.get(url, headers=HEADERS, timeout=15).json()
+    except:
+        return []
     matches = []
     for event in data.get("events", []):
         comp = event["competitions"][0]["competitors"]
@@ -92,20 +92,43 @@ def load_matches(code, start_days, end_days):
         matches.append({
             "home": home_c["team"]["displayName"],
             "away": away_c["team"]["displayName"],
-            "date": event["date"][:10],
+            "date": wat_time(event["date"]),
             "completed": event["status"]["type"].get("completed", False),
             "home_score": int(home_c.get("score", 0) or 0),
             "away_score": int(away_c.get("score", 0) or 0),
         })
     return matches
 
+@st.cache_data(ttl=3600)
+def load_upcoming(code):
+    matches = []
+    for d in range(0, 21):
+        date = (datetime.now() + timedelta(days=d)).strftime("%Y%m%d")
+        for m in load_day(code, date):
+            if not m["completed"]:
+                matches.append(m)
+        if len(matches) >= 10:
+            break
+    return matches[:10]
+
+@st.cache_data(ttl=3600)
+def load_past(code):
+    matches = []
+    for d in range(45, 0, -1):
+        date = (datetime.now() - timedelta(days=d)).strftime("%Y%m%d")
+        for m in load_day(code, date):
+            if m["completed"]:
+                matches.append(m)
+    return matches
+
 league_name = st.selectbox("🏆 Select League", list(LEAGUES.keys()))
 code = LEAGUES[league_name]
 
 try:
-    teams, table_rows = load_table(code)
-    upcoming = [m for m in load_matches(code, 0, 14) if not m["completed"]][:10]
-    past = [m for m in load_matches(code, -60, -1) if m["completed"]]
+    with st.spinner(f"Loading {league_name} live data..."):
+        teams, table_rows = load_table(code)
+        upcoming = load_upcoming(code)
+        past = load_past(code)
     st.success(f"✅ {league_name} live data loaded automatically")
 except Exception as e:
     st.exception(e)
@@ -150,6 +173,10 @@ def predict(home, away):
 def badges(form):
     return "".join([f'<span class="badge {x}">{x}</span>' for x in form])
 
+def logo_img(name):
+    logo = teams.get(name, {}).get("logo", "")
+    return f'<img class="logo" src="{logo}">' if logo else ""
+
 def match_card(home, away, when="", show_score=True):
     if home not in teams or away not in teams:
         return
@@ -159,9 +186,9 @@ def match_card(home, away, when="", show_score=True):
     <div class="card">
       <div class="center">{when}</div>
       <div class="teams">
-        <div><span class="dot" style="background:{colour(home)}"></span>{home}<br>{badges(forms.get(home, ""))}</div>
+        <div class="team">{logo_img(home)} {home}<br>{badges(forms.get(home, ""))}</div>
         {score_html}
-        <div style="text-align:right">{away}<span class="dot" style="background:{colour(away)};margin-left:7px"></span><br>{badges(forms.get(away, ""))}</div>
+        <div class="team right">{away} {logo_img(away)}<br>{badges(forms.get(away, ""))}</div>
       </div>
       <div class="bar">
         <div class="homebar" style="width:{hw*100}%"></div>
@@ -180,7 +207,7 @@ with tab1:
         for m in upcoming:
             match_card(m["home"], m["away"], m["date"], show_score=False)
     else:
-        st.info("No upcoming fixture found for next 14 days.")
+        st.info("No upcoming fixture found. League fit dey on break.")
 
 with tab2:
     c1, c2 = st.columns(2)
@@ -192,6 +219,11 @@ with tab2:
         else:
             hxg, axg, hw, dr, aw, btts, over, top5 = predict(home, away)
             match_card(home, away)
+            tips = [(f"{home} Win", hw), ("Draw", dr), (f"{away} Win", aw),
+                    ("Over 1.5 Goals", over[1.5]), ("Over 2.5 Goals", over[2.5]),
+                    ("Under 3.5 Goals", 1 - over[3.5]), ("BTTS Yes", btts), ("BTTS No", 1 - btts)]
+            best = max(tips, key=lambda x: x[1])
+            st.markdown(f'<div class="card"><div class="center">⭐ Best Tip</div><div class="tip">{best[0]} ({best[1]*100:.1f}%)</div></div>', unsafe_allow_html=True)
             st.markdown(f'<div class="card"><div class="center">Most Likely Score</div><div class="bigscore">{top5[0][0]}</div></div>', unsafe_allow_html=True)
             confidence = max(hw, dr, aw)
             st.write(f"**Confidence Meter: {confidence*100:.1f}%**")
@@ -208,3 +240,6 @@ with tab3:
     st.subheader(league_name + " Table")
     st.dataframe(pd.DataFrame(table_rows), use_container_width=True, hide_index=True)
     st.caption("🟢 Champions League  🟠 Europe  🔴 Relegation")
+
+st.markdown("---")
+st.markdown('<div class="center">⚽ Football Predictor<br>Built with Python & Streamlit</div>', unsafe_allow_html=True)
