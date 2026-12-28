@@ -27,7 +27,7 @@ div.stButton > button { width:100%; height:55px; font-size:19px; font-weight:bol
 st.title("⚽ Serie A Predictor")
 st.markdown('<div class="subtitle">Automatic live table, fixtures and predictions</div>', unsafe_allow_html=True)
 
-HEADERS = {"User-Agent": "Mozilla/5.0"}
+HEADERS = {"User-Agent": "curl/8.0"}
 
 @st.cache_data(ttl=3600)
 def load_table():
